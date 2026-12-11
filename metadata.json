@@ -1,0 +1,8 @@
+{
+  "name": "huything.com",
+  "description": "Community downloads directory and discussion forum for tools, UI kits, templates, and developer resources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

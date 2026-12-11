@@ -1,0 +1,612 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'jroaimail@gmail.com'
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'bio', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'bio', 'role', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.bio is string && data.bio.size() <= 280 &&
+        data.role in ['member', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, userId) {
+      return data.keys().hasAll(['uid', 'targetType', 'targetId', 'targetTitle', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'targetType', 'targetId', 'targetTitle', 'createdAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.targetType in ['item', 'thread'] &&
+        data.targetId is string && isValidId(data.targetId) &&
+        data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 140 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDownloadItem(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'title', 'summary', 'description', 'category', 'version',
+          'fileName', 'fileSizeLabel', 'license', 'packageContent', 'externalUrl',
+          'checksum', 'accentColor', 'visibility', 'authorId', 'authorName',
+          'downloadCount', 'upvoteCount', 'commentCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'summary', 'description', 'category', 'version',
+          'fileName', 'fileSizeLabel', 'license', 'packageContent', 'externalUrl',
+          'checksum', 'accentColor', 'visibility', 'authorId', 'authorName',
+          'downloadCount', 'upvoteCount', 'commentCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == itemId && isValidId(data.id) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+        data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 240 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 4000 &&
+        data.category in ['Games', 'Tools & CLI', 'UI Kits', 'Templates', 'Scripts', 'Audio & Assets'] &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 24 && data.version.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 && data.fileName.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.fileSizeLabel is string && data.fileSizeLabel.size() >= 2 && data.fileSizeLabel.size() <= 24 &&
+        data.license in ['MIT', 'Apache-2.0', 'CC-BY-4.0', 'Freeware', 'Custom'] &&
+        data.packageContent is string && data.packageContent.size() >= 1 && data.packageContent.size() <= 20000 &&
+        data.externalUrl is string && data.externalUrl.size() <= 500 &&
+        (
+          data.externalUrl == '' ||
+          data.externalUrl.matches('^https://.*') ||
+          data.externalUrl.matches('^/api/uploads/[a-zA-Z0-9_\\-]+/[a-zA-Z0-9._\\-]+$')
+        ) &&
+        data.checksum is string && data.checksum.size() >= 8 && data.checksum.size() <= 64 && data.checksum.matches('^[a-fA-F0-9]+$') &&
+        data.accentColor in ['teal', 'gold', 'slate', 'indigo', 'emerald'] &&
+        data.visibility == 'public' &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.downloadCount is number && data.downloadCount >= 0 &&
+        data.upvoteCount is number && data.upvoteCount >= 0 &&
+        data.commentCount is number && data.commentCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUpvoteMarker(data, uid) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidItemComment(data, itemId, commentId) {
+      return data.keys().hasAll(['id', 'itemId', 'authorId', 'authorName', 'body', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'itemId', 'authorId', 'authorName', 'body', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == commentId && isValidId(data.id) &&
+        data.itemId is string && data.itemId == itemId && isValidId(data.itemId) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 1500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidForumThread(data, threadId) {
+      return data.keys().hasAll([
+          'id', 'title', 'body', 'category', 'status', 'visibility',
+          'linkedItemId', 'linkedItemTitle', 'authorId', 'authorName',
+          'upvoteCount', 'replyCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'body', 'category', 'status', 'visibility',
+          'linkedItemId', 'linkedItemTitle', 'authorId', 'authorName',
+          'upvoteCount', 'replyCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == threadId && isValidId(data.id) &&
+        data.title is string && data.title.size() >= 4 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 10 && data.body.size() <= 8000 &&
+        data.category in ['Help & Support', 'Show & Tell', 'Requests', 'Releases'] &&
+        data.status in ['open', 'resolved', 'locked'] &&
+        data.visibility == 'public' &&
+        data.linkedItemId is string && data.linkedItemId.size() <= 128 &&
+        (data.linkedItemId == '' || isValidId(data.linkedItemId)) &&
+        data.linkedItemTitle is string && data.linkedItemTitle.size() <= 100 &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.upvoteCount is number && data.upvoteCount >= 0 &&
+        data.replyCount is number && data.replyCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidForumReply(data, threadId, replyId) {
+      return data.keys().hasAll(['id', 'threadId', 'authorId', 'authorName', 'body', 'isAcceptedAnswer', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'threadId', 'authorId', 'authorName', 'body', 'isAcceptedAnswer', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == replyId && isValidId(data.id) &&
+        data.threadId is string && data.threadId == threadId && isValidId(data.threadId) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 4000 &&
+        data.isAcceptedAnswer is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seededBy', 'seededAt']) &&
+        data.keys().hasOnly(['seededBy', 'seededAt']) &&
+        data.seededBy is string && isValidId(data.seededBy) &&
+        data.seededAt is timestamp;
+    }
+
+    function isValidItemFile(data, itemId) {
+      return data.keys().hasAll([
+          'itemId', 'authorId', 'fileName', 'mimeType', 'encoding', 'byteSize', 'content', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'itemId', 'authorId', 'fileName', 'mimeType', 'encoding', 'byteSize', 'content', 'createdAt', 'updatedAt'
+        ]) &&
+        data.itemId is string && data.itemId == itemId && isValidId(data.itemId) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 && data.fileName.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 120 &&
+        data.encoding in ['utf-8', 'base64'] &&
+        data.byteSize is number && data.byteSize >= 1 && data.byteSize <= 524288 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 750000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Users & Isolated PII & Bookmarks
+    // -------------------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().role == 'member' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'updatedAt'])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'role', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isValidId(userId) && isValidId(bookmarkId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(bookmarkId) &&
+          isOwner(userId) &&
+          isValidBookmark(incoming(), userId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Download Items Catalog + Upvotes + Comments
+    // -------------------------------------------------------------------------
+
+    match /items/{itemId} {
+      allow get: if isValidId(itemId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        isValidDownloadItem(incoming(), itemId) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().downloadCount == 0 &&
+        incoming().upvoteCount == 0 &&
+        incoming().commentCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        isValidDownloadItem(incoming(), itemId) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Author or Admin content edit
+          (
+            (existing().authorId == request.auth.uid || isAdmin()) &&
+            incoming().downloadCount == existing().downloadCount &&
+            incoming().upvoteCount == existing().upvoteCount &&
+            incoming().commentCount == existing().commentCount &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'summary', 'description', 'category', 'version',
+              'fileName', 'fileSizeLabel', 'license', 'packageContent',
+              'externalUrl', 'checksum', 'accentColor', 'authorName', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Verified user records a download (+1)
+          (
+            incoming().downloadCount == existing().downloadCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount'])
+          ) ||
+          // Action 3: Atomic upvote toggle (+1 with upvote doc created, or -1 with upvote doc deleted)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['upvoteCount']) &&
+            (
+              (
+                incoming().upvoteCount == existing().upvoteCount + 1 &&
+                !exists(/databases/$(database)/documents/items/$(itemId)/upvotes/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/items/$(itemId)/upvotes/$(request.auth.uid))
+              ) ||
+              (
+                incoming().upvoteCount == existing().upvoteCount - 1 &&
+                exists(/databases/$(database)/documents/items/$(itemId)/upvotes/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/items/$(itemId)/upvotes/$(request.auth.uid))
+              )
+            )
+          ) ||
+          // Action 4: Atomic comment count increment (+1)
+          (
+            incoming().commentCount == existing().commentCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentCount'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        (existing().authorId == request.auth.uid || isAdmin());
+
+      match /upvotes/{userId} {
+        allow get: if isValidId(itemId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && existing().uid == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(itemId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidUpvoteMarker(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/items/$(itemId)) &&
+          getAfter(/databases/$(database)/documents/items/$(itemId)).data.upvoteCount ==
+            get(/databases/$(database)/documents/items/$(itemId)).data.upvoteCount + 1;
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          isValidId(itemId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          exists(/databases/$(database)/documents/items/$(itemId)) &&
+          getAfter(/databases/$(database)/documents/items/$(itemId)).data.upvoteCount ==
+            get(/databases/$(database)/documents/items/$(itemId)).data.upvoteCount - 1;
+      }
+
+      match /comments/{commentId} {
+        allow get: if isValidId(itemId) && isValidId(commentId) &&
+          get(/databases/$(database)/documents/items/$(itemId)).data.visibility == 'public';
+        allow list: if existing().itemId == itemId &&
+          get(/databases/$(database)/documents/items/$(itemId)).data.visibility == 'public';
+        allow create: if isVerifiedUser() &&
+          isValidId(itemId) &&
+          isValidId(commentId) &&
+          isValidItemComment(incoming(), itemId, commentId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/items/$(itemId)) &&
+          get(/databases/$(database)/documents/items/$(itemId)).data.visibility == 'public' &&
+          getAfter(/databases/$(database)/documents/items/$(itemId)).data.commentCount ==
+            get(/databases/$(database)/documents/items/$(itemId)).data.commentCount + 1;
+        allow update: if isVerifiedUser() &&
+          isValidId(itemId) &&
+          isValidId(commentId) &&
+          isValidItemComment(incoming(), itemId, commentId) &&
+          (existing().authorId == request.auth.uid || isAdmin()) &&
+          incoming().id == existing().id &&
+          incoming().itemId == existing().itemId &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt']);
+        allow delete: if isVerifiedUser() &&
+          isValidId(itemId) &&
+          isValidId(commentId) &&
+          (existing().authorId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Community Forum Threads + Upvotes + Replies
+    // -------------------------------------------------------------------------
+
+    match /threads/{threadId} {
+      allow get: if isValidId(threadId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(threadId) &&
+        isValidForumThread(incoming(), threadId) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().upvoteCount == 0 &&
+        incoming().replyCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(threadId) &&
+        isValidForumThread(incoming(), threadId) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Admin override (can edit/lock/unlock)
+          (
+            isAdmin() &&
+            incoming().upvoteCount == existing().upvoteCount &&
+            incoming().replyCount == existing().replyCount &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'body', 'category', 'status', 'linkedItemId', 'linkedItemTitle', 'updatedAt'
+            ])
+          ) ||
+          // Author edit (blocked once terminal state 'locked')
+          (
+            existing().authorId == request.auth.uid &&
+            existing().status != 'locked' &&
+            incoming().status in ['open', 'resolved'] &&
+            incoming().upvoteCount == existing().upvoteCount &&
+            incoming().replyCount == existing().replyCount &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'body', 'category', 'status', 'linkedItemId', 'linkedItemTitle', 'updatedAt'
+            ])
+          ) ||
+          // Atomic upvote toggle (+1 / -1)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['upvoteCount']) &&
+            (
+              (
+                incoming().upvoteCount == existing().upvoteCount + 1 &&
+                !exists(/databases/$(database)/documents/threads/$(threadId)/upvotes/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/threads/$(threadId)/upvotes/$(request.auth.uid))
+              ) ||
+              (
+                incoming().upvoteCount == existing().upvoteCount - 1 &&
+                exists(/databases/$(database)/documents/threads/$(threadId)/upvotes/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/threads/$(threadId)/upvotes/$(request.auth.uid))
+              )
+            )
+          ) ||
+          // Atomic reply count increment (+1)
+          (
+            existing().status != 'locked' &&
+            incoming().replyCount == existing().replyCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['replyCount'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(threadId) &&
+        (existing().authorId == request.auth.uid || isAdmin());
+
+      match /upvotes/{userId} {
+        allow get: if isValidId(threadId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && existing().uid == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(threadId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidUpvoteMarker(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/threads/$(threadId)) &&
+          getAfter(/databases/$(database)/documents/threads/$(threadId)).data.upvoteCount ==
+            get(/databases/$(database)/documents/threads/$(threadId)).data.upvoteCount + 1;
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          isValidId(threadId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          exists(/databases/$(database)/documents/threads/$(threadId)) &&
+          getAfter(/databases/$(database)/documents/threads/$(threadId)).data.upvoteCount ==
+            get(/databases/$(database)/documents/threads/$(threadId)).data.upvoteCount - 1;
+      }
+
+      match /replies/{replyId} {
+        allow get: if isValidId(threadId) && isValidId(replyId) &&
+          get(/databases/$(database)/documents/threads/$(threadId)).data.visibility == 'public';
+        allow list: if existing().threadId == threadId &&
+          get(/databases/$(database)/documents/threads/$(threadId)).data.visibility == 'public';
+        allow create: if isVerifiedUser() &&
+          isValidId(threadId) &&
+          isValidId(replyId) &&
+          isValidForumReply(incoming(), threadId, replyId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().isAcceptedAnswer == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/threads/$(threadId)) &&
+          get(/databases/$(database)/documents/threads/$(threadId)).data.visibility == 'public' &&
+          get(/databases/$(database)/documents/threads/$(threadId)).data.status != 'locked' &&
+          getAfter(/databases/$(database)/documents/threads/$(threadId)).data.replyCount ==
+            get(/databases/$(database)/documents/threads/$(threadId)).data.replyCount + 1;
+        allow update: if isVerifiedUser() &&
+          isValidId(threadId) &&
+          isValidId(replyId) &&
+          isValidForumReply(incoming(), threadId, replyId) &&
+          incoming().id == existing().id &&
+          incoming().threadId == existing().threadId &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Reply author edits reply text
+            (
+              existing().authorId == request.auth.uid &&
+              incoming().isAcceptedAnswer == existing().isAcceptedAnswer &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt'])
+            ) ||
+            // Thread author or Admin marks accepted answer
+            (
+              (
+                get(/databases/$(database)/documents/threads/$(threadId)).data.authorId == request.auth.uid ||
+                isAdmin()
+              ) &&
+              incoming().body == existing().body &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isAcceptedAnswer', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerifiedUser() &&
+          isValidId(threadId) &&
+          isValidId(replyId) &&
+          (existing().authorId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Starter Catalog Sentinel
+    // -------------------------------------------------------------------------
+
+    match /meta/{docId} {
+      allow get: if isValidId(docId) && docId == 'starter_seed';
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(docId) &&
+        docId == 'starter_seed' &&
+        isValidSeedMeta(incoming()) &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().seededAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Uploaded Item Files
+    // -------------------------------------------------------------------------
+
+    match /itemFiles/{itemId} {
+      allow get: if isValidId(itemId) && (
+        get(/databases/$(database)/documents/items/$(itemId)).data.visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        isValidItemFile(incoming(), itemId) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/items/$(itemId));
+      allow update: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        isValidItemFile(incoming(), itemId) &&
+        (existing().authorId == request.auth.uid || isAdmin()) &&
+        incoming().itemId == existing().itemId &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fileName', 'mimeType', 'encoding', 'byteSize', 'content', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        (existing().authorId == request.auth.uid || isAdmin());
+    }
+  }
+}

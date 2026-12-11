@@ -1,0 +1,560 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Member profile document without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "bio", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated private PII document for a user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UserBookmark": {
+      "title": "UserBookmark",
+      "description": "Saved download item or forum thread bookmark owned by a user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["item", "thread"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "targetType", "targetId", "targetTitle", "createdAt"]
+    },
+    "DownloadItem": {
+      "title": "DownloadItem",
+      "description": "A published downloadable software package, UI kit, template, script, or asset.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 240
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Games", "Tools & CLI", "UI Kits", "Templates", "Scripts", "Audio & Assets"]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "fileSizeLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "license": {
+          "type": "string",
+          "enum": ["MIT", "Apache-2.0", "CC-BY-4.0", "Freeware", "Custom"]
+        },
+        "packageContent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "externalUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "checksum": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-fA-F0-9]+$"
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": ["teal", "gold", "slate", "indigo", "emerald"]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "downloadCount": {
+          "type": "number"
+        },
+        "upvoteCount": {
+          "type": "number"
+        },
+        "commentCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "description",
+        "category",
+        "version",
+        "fileName",
+        "fileSizeLabel",
+        "license",
+        "packageContent",
+        "externalUrl",
+        "checksum",
+        "accentColor",
+        "visibility",
+        "authorId",
+        "authorName",
+        "downloadCount",
+        "upvoteCount",
+        "commentCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UpvoteMarker": {
+      "title": "UpvoteMarker",
+      "description": "Atomic upvote marker keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "ItemComment": {
+      "title": "ItemComment",
+      "description": "Discussion comment attached to a DownloadItem.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "itemId", "authorId", "authorName", "body", "createdAt", "updatedAt"]
+    },
+    "ForumThread": {
+      "title": "ForumThread",
+      "description": "Community forum discussion thread.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 140
+        },
+        "body": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 8000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Help & Support", "Show & Tell", "Requests", "Releases"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved", "locked"]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "linkedItemId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "linkedItemTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "upvoteCount": {
+          "type": "number"
+        },
+        "replyCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "body",
+        "category",
+        "status",
+        "visibility",
+        "linkedItemId",
+        "linkedItemTitle",
+        "authorId",
+        "authorName",
+        "upvoteCount",
+        "replyCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ForumReply": {
+      "title": "ForumReply",
+      "description": "Reply to a community forum thread.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 4000
+        },
+        "isAcceptedAnswer": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "threadId",
+        "authorId",
+        "authorName",
+        "body",
+        "isAcceptedAnswer",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Document indicating elevated administrative privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "One-time sentinel record indicating starter catalog was initialized.",
+      "type": "object",
+      "properties": {
+        "seededBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seededBy", "seededAt"]
+    },
+    "ItemFile": {
+      "title": "ItemFile",
+      "description": "Uploaded file payload for a DownloadItem.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "encoding": {
+          "type": "string",
+          "enum": ["utf-8", "base64"]
+        },
+        "byteSize": {
+          "type": "number"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 750000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "itemId",
+        "authorId",
+        "fileName",
+        "mimeType",
+        "encoding",
+        "byteSize",
+        "content",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe member profile keyed by auth UID (read/write restricted to owner or admin)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document for user email."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/UserBookmark" },
+      "description": "Saved downloads and forum threads belonging to the user."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role marker documents."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/DownloadItem" },
+      "description": "Downloadable items directory."
+    },
+    "/items/{itemId}/upvotes/{userId}": {
+      "schema": { "$ref": "#/entities/UpvoteMarker" },
+      "description": "Atomic upvote marker per user for a download item."
+    },
+    "/items/{itemId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ItemComment" },
+      "description": "Comments posted on a download item."
+    },
+    "/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ForumThread" },
+      "description": "Community forum discussion threads."
+    },
+    "/threads/{threadId}/upvotes/{userId}": {
+      "schema": { "$ref": "#/entities/UpvoteMarker" },
+      "description": "Atomic upvote marker per user for a forum thread."
+    },
+    "/threads/{threadId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/ForumReply" },
+      "description": "Replies under a forum thread."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "Starter catalog initialization sentinel."
+    },
+    "/itemFiles/{itemId}": {
+      "schema": { "$ref": "#/entities/ItemFile" },
+      "description": "Uploaded binary or text file payloads for DownloadItems."
+    }
+  }
+}
